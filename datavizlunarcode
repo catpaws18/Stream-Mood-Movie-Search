@@ -1,0 +1,1206 @@
+
+let months = [];
+let yearStart = 2026;
+let yearEnd = 2026;
+let cellSize = 22;
+let monthSpacing = 8;
+let monthHeight;
+let monthWidth;
+let allMonths = [];
+
+// View state
+let currentView = 'calendar';
+let selectedMonthIndex = null;
+let selectedDay = null;
+let backButton = null;
+let hoveredDay = null;
+let detailScrollY = 0;
+let targetScrollY = 0;
+let sidebarVisible = false;
+
+// CSV data
+let csvData = [];
+let cropsByMonthAndDay = {};
+let seasonData = {};
+
+// Activity colors
+let activityColors = {
+  "Planting": null,
+  "Harvesting": null,
+  "Collecting": null,
+  "Pruning": null,
+  "Other": null
+};
+
+// Crop categories with colors
+let cropCategories = {
+  "Root Vegetables": { color: null, emoji: "🥕" },
+  "Leafy Vegetables": { color: null, emoji: "🥬" },
+  "Fruits": { color: null, emoji: "🍅" },
+  "Pod Vegetables": { color: null, emoji: "🫛" },
+  "Herbs": { color: null, emoji: "🌿" },
+  "Berries": { color: null, emoji: "🫐" },
+  "Annual Greens": { color: null, emoji: "🌱" },
+  "Flower": { color: null, emoji: "🌸" }
+};
+
+// Lunar phase colors for day cards
+let lunarPhaseColors = {
+  "New Moon": null,
+  "Waxing Crescent": null,
+  "First Quarter": null,
+  "Waxing Gibbous": null,
+  "Full Moon": null,
+  "Waning Gibbous": null,
+  "Last Quarter": null,
+  "Waning Crescent": null,
+  "Waning": null
+};
+
+let lunarPhases = ["New Moon", "Wax Gib", "Full Moon", "Wan Gib", "Waning"];
+let fullLunarPhases = [
+  "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
+  "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent"
+];
+
+let actualLunarData2026 = [
+  {date: new Date(Date.UTC(2026, 0, 18, 19, 52)), phase: 0},
+  {date: new Date(Date.UTC(2026, 1, 17, 12, 1)), phase: 0},
+  {date: new Date(Date.UTC(2026, 0, 26, 4, 47)), phase: 1},
+  {date: new Date(Date.UTC(2026, 1, 24, 22, 28)), phase: 1},
+  {date: new Date(Date.UTC(2026, 0, 3, 10, 3)), phase: 2},
+  {date: new Date(Date.UTC(2026, 1, 2, 22, 9)), phase: 2},
+  {date: new Date(Date.UTC(2026, 0, 10, 15, 48)), phase: 3},
+  {date: new Date(Date.UTC(2026, 1, 9, 12, 43)), phase: 3}
+];
+
+let allLunarEvents = [...actualLunarData2026];
+let lunarData = [];
+
+// FIXED CSV STRING
+const csvString = `Date,Lunar_Phase,Phase_Index,Phase_Symbol,Crop_Type,Crop_Name,Activities,Month,Day_of_Week 
+2026-01-01,Waning,5,🌖,Root Vegetables,Radishes,Carrots,Beets,Turnips,Harvesting root crops / Pruning and thinning,1,Thursday
+
+2026-01-01,Waning,5,🌖,Root Vegetables,Radishes,Harvesting root crops / Pruning and thinning,1,Thursday
+2026-01-02,Waning,5,🌖,Root Vegetables,Carrots (Short/Round),Harvesting root crops / Soil conservation (mulch),1,Friday
+2026-01-03,Full Moon,4,🌕,Fruits,Watermelon (Icebox),Plant water-intensive crops (high moisture),1,Saturday
+2026-01-04,Waning Gibbous,3,🌖,Herbs,Rosemary,Collect medicinal herbs (when potent),1,Sunday
+2026-01-05,Waning Gibbous,3,🌖,Herbs,Sage,Collect medicinal herbs (when potent),1,Monday
+2026-03-15,Waxing Gibbous,3,🌔,Leafy Vegetables,Lettuce (Loose-leaf),Optimal planting of leafy veggies / Transplanting seeds,3,Sunday
+2026-03-16,Waxing Gibbous,3,🌔,Leafy Vegetables,Spinach,Seed hydration,3,Monday
+2026-03-17,Waxing Gibbous,3,🌔,Leafy Vegetables,Kale (Dwarf),Optimal planting of leafy veggies, fertilizing,3,Tuesday
+2026-03-25,Waxing Gibbous,3,🌔,Leafy Vegetables,Arugula,Planting leafy veggies, Root development stronger,3,Wednesday
+2026-03-26,Waxing Gibbous,3,🌔,Leafy Vegetables,Swiss Chard,Optimal planting of leafy veggies,3,Thursday
+2026-06-15,Full Moon,4,🌕,Fruits,Tomatoes (Dwarf/Patio),Planting flowering crops / Fertilizing,6,Monday
+2026-06-16,Full Moon,4,🌕,Fruits,Cherry Tomatoes,Optimal planting / Root development stronger,6,Tuesday
+2026-06-17,Full Moon,4,🌕,Pod Vegetables,Bush Green Beans,Planting leafy/flowering crops / Seed hydration,6,Wednesday
+2026-09-10,Waning,5,🌖,Root Vegetables,Turnips,Harvesting root crops / Soil conservation (mulch),9,Thursday
+2026-09-11,Waning,5,🌖,Root Vegetables,Garlic (Clove),Pruning and thinning / Harvesting root crops,9,Friday
+2026-09-12,Waning,5,🌖,Herbs,Mint,Collect medicinal herbs (when potent),9,Saturday
+2026-09-25,Waxing Gibbous,3,🌔,Berries,Strawberries,Planting leafy/flowering crops / Transplanting seeds,9,Saturday
+2026-09-26,Waxing Gibbous,3,🌔,Berries,Blueberries,Optimal planting / Root development stronger,9,Sunday
+2026-09-27,Waxing Gibbous,3,🌔,Berries,Raspberries,Optimal planting / Fertilizing,9,Monday`;
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  textFont('Arial');
+  
+  // Initialize crop category colors
+  cropCategories["Root Vegetables"].color = color(165, 105, 60);
+  cropCategories["Leafy Vegetables"].color = color(76, 175, 80);
+  cropCategories["Fruits"].color = color(255, 87, 34);
+  cropCategories["Pod Vegetables"].color = color(139, 195, 74);
+  cropCategories["Herbs"].color = color(33, 150, 243);
+  cropCategories["Berries"].color = color(233, 30, 99);
+  cropCategories["Annual Greens"].color = color(0, 188, 212);
+  cropCategories["Flower"].color = color(156, 39, 176);
+  
+  // Activity colors
+  activityColors["Planting"] = color(100, 180, 100);
+  activityColors["Harvesting"] = color(220, 150, 80);
+  activityColors["Collecting"] = color(180, 120, 200);
+  activityColors["Pruning"] = color(150, 150, 150);
+  activityColors["Other"] = color(130, 160, 180);
+  
+  // Initialize lunar phase colors
+  lunarPhaseColors["New Moon"] = color(240, 240, 255);
+  lunarPhaseColors["Waxing Crescent"] = color(200, 220, 255);
+  lunarPhaseColors["First Quarter"] = color(180, 200, 240);
+  lunarPhaseColors["Waxing Gibbous"] = color(180, 220, 180); // Light green for planting
+  lunarPhaseColors["Full Moon"] = color(255, 240, 200); // Light yellow for full moon
+  lunarPhaseColors["Waning Gibbous"] = color(255, 200, 180);
+  lunarPhaseColors["Last Quarter"] = color(255, 180, 180);
+  lunarPhaseColors["Waning Crescent"] = color(220, 180, 200);
+  lunarPhaseColors["Waning"] = color(200, 180, 220);
+  
+  // Generate month list first
+  generateMonthList();
+  monthHeight = cellSize * 7;
+  monthWidth = cellSize * 7;
+  
+  // Now generate lunar data (after months are created)
+  generateActualLunarData();
+  
+  // Parse CSV data
+  parseCSVData();
+  
+  console.log("Setup complete. Months:", allMonths.length, "Lunar data:", lunarData.length);
+}
+
+function parseCSVData() {
+  console.log("Parsing CSV data...");
+  let rows = csvString.split('\n');
+  let headers = rows[0].split(',');
+  
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].trim() === '') continue;
+    
+    let cols = rows[i].split(',');
+    if (cols.length < headers.length) continue;
+    
+    let row = {};
+    for (let j = 0; j < headers.length; j++) {
+      row[headers[j]] = cols[j];
+    }
+    
+    csvData.push(row);
+    
+    // Store crop name for season data
+    if (row["Crop_Name"]) {
+      seasonData[row["Crop_Name"]] = "Spring, Summer"; // Placeholder
+    }
+  }
+  
+  organizeCropData();
+  console.log("CSV parsed. Crops by month:", Object.keys(cropsByMonthAndDay).length, "months");
+}
+
+function organizeCropData() {
+  cropsByMonthAndDay = {};
+  
+  // Initialize all months
+  for (let month = 0; month < 12; month++) {
+    cropsByMonthAndDay[month] = {};
+  }
+  
+  for (let row of csvData) {
+    if (!row.Date || !row.Crop_Name) continue;
+    
+    try {
+      let dateParts = row.Date.split('-');
+      let month = parseInt(dateParts[1]) - 1; // 0-indexed
+      let day = parseInt(dateParts[2]);
+      
+      if (month < 0 || month > 11) continue;
+      if (day < 1 || day > 31) continue;
+      
+      // Ensure the day array exists
+      if (!cropsByMonthAndDay[month][day]) {
+        cropsByMonthAndDay[month][day] = [];
+      }
+      
+      let activityType = getActivityType(row.Activities);
+      
+      cropsByMonthAndDay[month][day].push({
+        crop: row.Crop_Name,
+        category: row.Crop_Type,
+        activity: row.Activities,
+        phase: row.Lunar_Phase,
+        phaseSymbol: row.Phase_Symbol || "🌙",
+        activityType: activityType,
+        season: seasonData[row["Crop_Name"]] || "Not specified"
+      });
+    } catch (e) {
+      console.log("Error parsing row:", row, e);
+    }
+  }
+}
+
+function getActivityType(activityText) {
+  if (!activityText) return "Other";
+  
+  let lower = activityText.toLowerCase();
+  if (lower.includes('plant') || lower.includes('seed') || lower.includes('transplant') || lower.includes('optimal planting')) {
+    return "Planting";
+  } else if (lower.includes('harvest')) {
+    return "Harvesting";
+  } else if (lower.includes('collect')) {
+    return "Collecting";
+  } else if (lower.includes('prun')) {
+    return "Pruning";
+  } else if (lower.includes('fertiliz') || lower.includes('soil') || lower.includes('hydrat') || lower.includes('root development')) {
+    return "Other";
+  }
+  return "Other";
+}
+
+function getActivityEmoji(activityType) {
+  switch(activityType) {
+    case "Planting": return "🌱";
+    case "Harvesting": return "🧺";
+    case "Collecting": return "🌿";
+    case "Pruning": return "✂️";
+    case "Other": return "🌾";
+    default: return "🌱";
+  }
+}
+
+function getSeasonForMonth(monthIndex) {
+  switch(monthIndex) {
+    case 11: case 0: case 1: return "Winter";
+    case 2: case 3: case 4: return "Spring";
+    case 5: case 6: case 7: return "Summer";
+    case 8: case 9: case 10: return "Fall";
+    default: return "Unknown";
+  }
+}
+
+function generateMonthList() {
+  allMonths = [];
+  let monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", 
+                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  
+  for (let year = yearStart; year <= yearEnd; year++) {
+    for (let month = 0; month < 12; month++) {
+      allMonths.push({
+        name: monthNames[month],
+        fullName: ["January", "February", "March", "April", "May", "June",
+                   "July", "August", "September", "October", "November", "December"][month],
+        year: year,
+        monthIndex: month,
+        daysInMonth: getDaysInMonth(month, year)
+      });
+    }
+  }
+  console.log("Generated", allMonths.length, "months");
+}
+
+function getDaysInMonth(month, year) {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+function generateActualLunarData() {
+  console.log("Generating lunar data for", allMonths.length, "months");
+  lunarData = [];
+  
+  for (let m = 0; m < allMonths.length; m++) {
+    let monthInfo = allMonths[m];
+    let monthData = [];
+    
+    for (let day = 1; day <= monthInfo.daysInMonth; day++) {
+      let currentDate = new Date(Date.UTC(monthInfo.year, monthInfo.monthIndex, day, 12, 0));
+      
+      let eventsBefore = [];
+      let eventsAfter = [];
+      
+      for (let event of allLunarEvents) {
+        if (event.date < currentDate) {
+          eventsBefore.push({...event, diff: currentDate - event.date});
+        } else {
+          eventsAfter.push({...event, diff: event.date - currentDate});
+        }
+      }
+      
+      eventsBefore.sort((a, b) => b.diff - a.diff);
+      eventsAfter.sort((a, b) => a.diff - b.diff);
+      
+      let lastEvent = eventsBefore[0];
+      let nextEvent = eventsAfter[0];
+      
+      if (!lastEvent || !nextEvent) {
+        monthData.push(createDefaultPhaseData(day, monthInfo, currentDate));
+        continue;
+      }
+      
+      let totalInterval = nextEvent.date - lastEvent.date;
+      let positionInInterval = currentDate - lastEvent.date;
+      let fraction = positionInInterval / totalInterval;
+      
+      let phaseInfo = calculatePhaseBetweenEvents(lastEvent, nextEvent, fraction);
+      
+      monthData.push({
+        date: currentDate,
+        day: day,
+        fullPhase: phaseInfo.phaseIndex,
+        fullPhaseName: phaseInfo.phaseName,
+        simplifiedPhase: phaseInfo.simplifiedPhase,
+        gradientPos: phaseInfo.gradientPos,
+        cyclePosition: phaseInfo.gradientPos,
+        lastEvent: lastEvent.phase,
+        nextEvent: nextEvent.phase,
+        fraction: fraction
+      });
+    }
+    
+    lunarData.push(monthData);
+  }
+  console.log("Generated lunar data for", lunarData.length, "months");
+}
+
+function calculatePhaseBetweenEvents(lastEvent, nextEvent, fraction) {
+  let phaseMap = {0: 0, 1: 2, 2: 4, 3: 6};
+  let startPhaseIndex = phaseMap[lastEvent.phase];
+  let endPhaseIndex = phaseMap[nextEvent.phase];
+  
+  if (endPhaseIndex < startPhaseIndex) {
+    endPhaseIndex += 8;
+  }
+  
+  let phaseDistance = endPhaseIndex - startPhaseIndex;
+  let currentIndex = startPhaseIndex + phaseDistance * fraction;
+  let phaseIndex = Math.floor(currentIndex % 8);
+  
+  let gradientPos;
+  if (phaseIndex <= 4) {
+    gradientPos = map(phaseIndex, 0, 4, 0, 0.5);
+  } else {
+    gradientPos = map(phaseIndex, 4, 8, 0.5, 1);
+  }
+  
+  let simplifiedPhase;
+  if (phaseIndex === 0) simplifiedPhase = 0;
+  else if (phaseIndex >= 1 && phaseIndex <= 3) simplifiedPhase = 1;
+  else if (phaseIndex === 4) simplifiedPhase = 2;
+  else if (phaseIndex >= 5 && phaseIndex <= 6) simplifiedPhase = 3;
+  else simplifiedPhase = 4;
+  
+  return {
+    phaseIndex: phaseIndex,
+    phaseName: fullLunarPhases[phaseIndex],
+    simplifiedPhase: simplifiedPhase,
+    gradientPos: gradientPos
+  };
+}
+
+function createDefaultPhaseData(day, monthInfo, currentDate) {
+  let daysSinceEpoch = (currentDate - new Date(Date.UTC(2000, 0, 1))) / (1000 * 60 * 60 * 24);
+  let cyclePosition = (daysSinceEpoch % 29.530588853) / 29.530588853;
+  let phaseIndex = Math.floor(cyclePosition * 8) % 8;
+  
+  let gradientPos;
+  if (phaseIndex <= 4) {
+    gradientPos = map(phaseIndex, 0, 4, 0, 0.5);
+  } else {
+    gradientPos = map(phaseIndex, 4, 8, 0.5, 1);
+  }
+  
+  let simplifiedPhase;
+  if (phaseIndex === 0) simplifiedPhase = 0;
+  else if (phaseIndex >= 1 && phaseIndex <= 3) simplifiedPhase = 1;
+  else if (phaseIndex === 4) simplifiedPhase = 2;
+  else if (phaseIndex >= 5 && phaseIndex <= 6) simplifiedPhase = 3;
+  else simplifiedPhase = 4;
+  
+  return {
+    date: currentDate,
+    day: day,
+    fullPhase: phaseIndex,
+    fullPhaseName: fullLunarPhases[phaseIndex],
+    simplifiedPhase: simplifiedPhase,
+    gradientPos: gradientPos,
+    cyclePosition: gradientPos,
+    lastEvent: null,
+    nextEvent: null,
+    fraction: 0
+  };
+}
+
+function draw() {
+  background(255);
+  
+  if (currentView === 'calendar') {
+    drawCalendar();
+    drawLegend();
+    drawTitle();
+  } else if (currentView === 'month-detail') {
+    detailScrollY += (targetScrollY - detailScrollY) * 0.15;
+    drawMonthDetail();
+  }
+  
+  // Draw sidebar if open
+  if (sidebarVisible && currentView === 'month-detail' && selectedDay !== null) {
+    drawSidebar();
+  }
+}
+
+function drawCalendar() {
+  let monthsPerRow = 6;
+  let totalMonths = allMonths.length;
+  let rows = Math.ceil(totalMonths / monthsPerRow);
+  let calendarWidth = monthsPerRow * (monthWidth + monthSpacing + 10);
+  let calendarHeight = rows * (monthHeight + monthSpacing + 25);
+  
+  let startX = (width - calendarWidth) / 2;
+  let startY = (height - calendarHeight) / 2 - 50;
+  
+  for (let m = 0; m < totalMonths; m++) {
+    let monthInfo = allMonths[m];
+    let row = Math.floor(m / monthsPerRow);
+    let col = m % monthsPerRow;
+    
+    let x = startX + col * (monthWidth + monthSpacing + 10);
+    let y = startY + row * (monthHeight + monthSpacing + 25);
+    
+    let isHovered = mouseX >= x - monthSpacing && 
+                     mouseX <= x + monthWidth + monthSpacing &&
+                     mouseY >= y - monthSpacing && 
+                     mouseY <= y + monthHeight + monthSpacing;
+    
+    stroke(200, 220, 240);
+    strokeWeight(isHovered ? 2.5 : 1.5);
+    fill(isHovered ? color(240, 248, 255) : color(250, 252, 255));
+    rect(x - monthSpacing, y - monthSpacing, 
+         monthWidth + 2 * monthSpacing, 
+         monthHeight + 2 * monthSpacing, 8);
+    
+    noStroke();
+    fill(60);
+    textSize(14);
+    textAlign(CENTER, CENTER);
+    text(`${monthInfo.name} ${monthInfo.year}`, x + monthWidth/2, y - 15);
+    
+    drawMonthDays(x, y, m);
+  }
+}
+
+function drawMonthDays(x, y, monthIndex) {
+  let monthData = lunarData[monthIndex];
+  let daysInMonth = allMonths[monthIndex].daysInMonth;
+  
+  let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"];
+  noStroke();
+  fill(100);
+  textSize(10);
+  textAlign(CENTER, CENTER);
+  
+  for (let i = 0; i < 7; i++) {
+    text(daysOfWeek[i], x + i * cellSize + cellSize/2, y + cellSize/2);
+  }
+  
+  let firstDate = monthData[0].date;
+  let firstDay = firstDate.getDay();
+  let startCol = (firstDay + 6) % 7;
+  
+  for (let day = 1; day <= daysInMonth; day++) {
+    let dayData = monthData[day - 1];
+    
+    let gridPos = day - 1 + startCol;
+    let col = gridPos % 7;
+    let row = Math.floor(gridPos / 7);
+    
+    if (row >= 6) continue;
+    
+    let cellX = x + col * cellSize;
+    let cellY = y + cellSize + row * cellSize;
+    
+    let phaseColor = getPhaseColor(dayData.gradientPos);
+    
+    noStroke();
+    fill(phaseColor);
+    rect(cellX, cellY, cellSize - 1, cellSize - 1, 3);
+    
+    let brightness = (red(phaseColor) + green(phaseColor) + blue(phaseColor)) / 3;
+    if (brightness > 150) {
+      fill(0, 0, 0, 200);
+    } else {
+      fill(255, 255, 255, 220);
+    }
+    textSize(10);
+    textAlign(CENTER, CENTER);
+    text(day, cellX + cellSize/2, cellY + cellSize/2);
+    
+    // Show crop indicator dots
+    let monthCrops = cropsByMonthAndDay[monthIndex] || {};
+    let dayCrops = monthCrops[day] || [];
+    
+    if (dayCrops.length > 0) {
+      let uniqueCategories = [...new Set(dayCrops.map(c => c.category))];
+      let dotSize = 3;
+      let dotSpacing = 4;
+      
+      for (let i = 0; i < min(3, uniqueCategories.length); i++) {
+        let category = uniqueCategories[i];
+        let categoryColor = cropCategories[category] ? cropCategories[category].color : color(150, 150, 150);
+        fill(categoryColor);
+        noStroke();
+        let dotX = cellX + cellSize - dotSize - 2;
+        let dotY = cellY + 2 + (i * (dotSize + dotSpacing));
+        ellipse(dotX, dotY, dotSize);
+      }
+      
+      if (uniqueCategories.length > 3) {
+        fill(255);
+        textSize(6);
+        textAlign(CENTER, CENTER);
+        text("+", cellX + cellSize - 4, cellY + 12);
+      }
+    }
+    
+    stroke(240);
+    noFill();
+    rect(cellX, cellY, cellSize - 1, cellSize - 1, 3);
+  }
+}
+
+function drawMonthDetail() {
+  if (selectedMonthIndex === null || !lunarData[selectedMonthIndex]) {
+    console.log("No month selected or lunar data not available");
+    return;
+  }
+  
+  let monthInfo = allMonths[selectedMonthIndex];
+  let monthCrops = cropsByMonthAndDay[monthInfo.monthIndex] || {};
+  let daysInMonth = monthInfo.daysInMonth;
+  
+  background(250);
+  
+  drawBackButton();
+  
+  // Header
+  noStroke();
+  fill(40);
+  textSize(32);
+  textAlign(LEFT, TOP);
+  text(`${monthInfo.fullName} ${monthInfo.year}`, 60, 60);
+  
+  fill(100);
+  textSize(14);
+  text("Click any day card for crop details →", 60, 105);
+  
+  // Calendar grid
+  let startY = 160;
+  let cellW = Math.floor((width - (sidebarVisible ? 420 : 120)) / 7);
+  let cellH = 140;
+  let startX = 60;
+  
+  push();
+  translate(0, -detailScrollY);
+  
+  // Day headers
+  let daysOfWeek = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  textSize(13);
+  fill(80);
+  textAlign(CENTER, TOP);
+  for (let i = 0; i < 7; i++) {
+    text(daysOfWeek[i], startX + i * cellW + cellW/2, startY - 25);
+  }
+  
+  // Get first day of month
+  let firstDate = lunarData[selectedMonthIndex][0].date;
+  let firstDay = firstDate.getDay();
+  let startCol = (firstDay + 6) % 7;
+  
+  // Draw day cells
+  for (let day = 1; day <= daysInMonth; day++) {
+    let gridPos = day - 1 + startCol;
+    let col = gridPos % 7;
+    let row = Math.floor(gridPos / 7);
+    
+    let cellX = startX + col * cellW;
+    let cellY = startY + row * (cellH + 10);
+    
+    // Get lunar phase data
+    let dayData = lunarData[selectedMonthIndex][day - 1];
+    let phaseName = dayData.fullPhaseName;
+    
+    // Get color based on lunar phase
+    let phaseColor = lunarPhaseColors[phaseName] || color(240, 240, 240);
+    
+    // Check hover
+    let adjustedMouseY = mouseY + detailScrollY;
+    let isHovered = mouseX >= cellX && mouseX <= cellX + cellW - 5 &&
+                     adjustedMouseY >= cellY && adjustedMouseY <= cellY + cellH;
+    
+    if (isHovered) {
+      hoveredDay = day;
+    }
+    
+    // Cell background with lunar phase color
+    fill(red(phaseColor), green(phaseColor), blue(phaseColor), 180);
+    stroke(isHovered ? color(100, 150, 255) : color(200, 200, 200, 100));
+    strokeWeight(isHovered ? 3 : 1);
+    rect(cellX, cellY, cellW - 5, cellH, 8);
+    
+    // Day number header with darker phase color
+    let headerColor = color(
+      red(phaseColor) * 0.8,
+      green(phaseColor) * 0.8,
+      blue(phaseColor) * 0.8
+    );
+    
+    noStroke();
+    fill(headerColor);
+    rect(cellX, cellY, cellW - 5, 28, 8, 8, 0, 0);
+    
+    // Day number
+    fill(255);
+    textSize(16);
+    textAlign(LEFT, CENTER);
+    text(day, cellX + 10, cellY + 14);
+    
+    // Lunar phase name
+    textSize(10);
+    textAlign(RIGHT, CENTER);
+    fill(40);
+    text(phaseName, cellX + cellW - 15, cellY + 14);
+    
+    // Crops for this day - SAFELY ACCESS
+    let dayCrops = [];
+    if (monthCrops && monthCrops[day]) {
+      dayCrops = monthCrops[day];
+    }
+    
+    let yOffset = cellY + 38;
+    
+    // Activity emoji indicator in top-right corner
+    if (dayCrops.length > 0) {
+      let activityCounts = {};
+      for (let crop of dayCrops) {
+        let actType = crop.activityType;
+        activityCounts[actType] = (activityCounts[actType] || 0) + 1;
+      }
+      
+      let mostCommonActivity = Object.keys(activityCounts).reduce((a, b) => 
+        activityCounts[a] > activityCounts[b] ? a : b, "Planting");
+      
+      fill(255, 255, 255, 220);
+      noStroke();
+      textSize(18);
+      textAlign(RIGHT, TOP);
+      text(getActivityEmoji(mostCommonActivity), cellX + cellW - 15, cellY + 5);
+    }
+    
+    if (dayCrops.length === 0) {
+      fill(100);
+      textSize(11);
+      textAlign(CENTER, TOP);
+      text("No activities", cellX + cellW/2 - 2.5, yOffset + 20);
+    } else {
+      let cropsByActivity = {};
+      for (let crop of dayCrops) {
+        let actType = crop.activityType;
+        if (!cropsByActivity[actType]) {
+          cropsByActivity[actType] = [];
+        }
+        cropsByActivity[actType].push(crop);
+      }
+      
+      textAlign(LEFT, TOP);
+      let activityIndex = 0;
+      for (let actType in cropsByActivity) {
+        let crops = cropsByActivity[actType];
+        let actColor = activityColors[actType];
+        
+        // Activity header
+        fill(actColor);
+        noStroke();
+        rect(cellX + 8, yOffset, cellW - 21, 20, 4);
+        
+        fill(255);
+        textSize(10);
+        text(`${getActivityEmoji(actType)} ${actType} (${crops.length})`, 
+             cellX + 12, yOffset + 5);
+        
+        yOffset += 24;
+        
+        // List crops (max 2)
+        let displayCount = min(2, crops.length);
+        for (let i = 0; i < displayCount; i++) {
+          let crop = crops[i];
+          let categoryColor = cropCategories[crop.category] ? cropCategories[crop.category].color : color(150, 150, 150);
+          
+          fill(categoryColor);
+          noStroke();
+          ellipse(cellX + 12, yOffset + 4, 6);
+          
+          fill(40);
+          textSize(9);
+          let cropName = crop.crop;
+          if (cropName.length > 15) {
+            cropName = cropName.substring(0, 13) + "..";
+          }
+          text(cropName, cellX + 22, yOffset + 4);
+          
+          yOffset += 14;
+        }
+        
+        if (crops.length > 2) {
+          fill(120);
+          textSize(8);
+          text(`+${crops.length - 2} more`, cellX + 22, yOffset + 2);
+          yOffset += 12;
+        }
+        
+        yOffset += 4;
+        activityIndex++;
+        
+        if (yOffset > cellY + cellH - 10 || activityIndex >= 2) break;
+      }
+    }
+  }
+  
+  pop();
+  
+  // Legend at bottom
+  drawActivityLegend();
+  drawLunarPhaseLegend();
+}
+
+function drawActivityLegend() {
+  let legendY = height - 60;
+  let legendX = 60;
+  
+  fill(255, 255, 255, 240);
+  noStroke();
+  rect(0, legendY - 10, width, 70);
+  
+  fill(80);
+  textSize(12);
+  textAlign(LEFT, TOP);
+  text("Activity Types:", legendX, legendY);
+  
+  let xOffset = legendX + 100;
+  let activities = ["Planting", "Harvesting", "Collecting", "Pruning", "Other"];
+  
+  for (let act of activities) {
+    fill(activityColors[act]);
+    rect(xOffset, legendY, 80, 25, 4);
+    
+    fill(255);
+    textSize(10);
+    textAlign(CENTER, CENTER);
+    text(`${getActivityEmoji(act)} ${act}`, xOffset + 40, legendY + 12.5);
+    
+    xOffset += 90;
+  }
+}
+
+function drawLunarPhaseLegend() {
+  let legendY = height - 120;
+  let legendX = width - 300;
+  
+  fill(255, 255, 255, 240);
+  noStroke();
+  rect(legendX - 10, legendY - 10, 310, 80);
+  
+  fill(80);
+  textSize(12);
+  textAlign(LEFT, TOP);
+  text("Lunar Phase Colors:", legendX, legendY);
+  
+  // Show a few key phases
+  let phases = ["Waxing Gibbous", "Full Moon", "Waning"];
+  let colors = [color(180, 220, 180), color(255, 240, 200), color(200, 180, 220)];
+  
+  let xOffset = legendX;
+  for (let i = 0; i < phases.length; i++) {
+    fill(colors[i]);
+    rect(xOffset, legendY + 20, 15, 15, 3);
+    
+    fill(60);
+    textSize(10);
+    textAlign(LEFT, CENTER);
+    text(phases[i], xOffset + 20, legendY + 27);
+    
+    xOffset += 100;
+  }
+}
+
+function drawSidebar() {
+  if (selectedDay === null || selectedMonthIndex === null) {
+    console.log("Cannot draw sidebar: no day selected");
+    return;
+  }
+  
+  let sidebarWidth = 400;
+  let sidebarX = width - sidebarWidth;
+  
+  // Sidebar background
+  fill(255);
+  stroke(200);
+  strokeWeight(1);
+  rect(sidebarX, 0, sidebarWidth, height);
+  
+  // Close button
+  let closeBtnX = sidebarX + sidebarWidth - 40;
+  let closeBtnY = 30;
+  let isCloseHovered = dist(mouseX, mouseY, closeBtnX, closeBtnY) < 15;
+  
+  fill(isCloseHovered ? color(255, 100, 100) : color(200, 200, 200));
+  ellipse(closeBtnX, closeBtnY, 30);
+  fill(255);
+  textSize(18);
+  textAlign(CENTER, CENTER);
+  text("×", closeBtnX, closeBtnY);
+  
+  // Get day data
+  let monthInfo = allMonths[selectedMonthIndex];
+  let dayData = lunarData[selectedMonthIndex][selectedDay - 1];
+  
+  // SAFELY get day crops
+  let dayCrops = [];
+  if (cropsByMonthAndDay[monthInfo.monthIndex] && 
+      cropsByMonthAndDay[monthInfo.monthIndex][selectedDay]) {
+    dayCrops = cropsByMonthAndDay[monthInfo.monthIndex][selectedDay];
+  }
+  
+  // Header
+  noStroke();
+  fill(40);
+  textSize(24);
+  textAlign(LEFT, TOP);
+  text(`Day ${selectedDay}`, sidebarX + 30, 60);
+  
+  textSize(16);
+  fill(100);
+  text(`${monthInfo.fullName} ${monthInfo.year}`, sidebarX + 30, 95);
+  
+  // Season indicator
+  let season = getSeasonForMonth(monthInfo.monthIndex);
+  fill(70, 150, 70);
+  textSize(14);
+  text(`Season: ${season}`, sidebarX + 30, 120);
+  
+  // Lunar phase info
+  fill(60);
+  textSize(18);
+  text("🌙 Lunar Phase:", sidebarX + 30, 150);
+  
+  fill(80);
+  textSize(16);
+  text(dayData.fullPhaseName, sidebarX + 30, 175);
+  
+  // Phase color preview
+  let phaseColor = lunarPhaseColors[dayData.fullPhaseName] || color(240, 240, 240);
+  fill(phaseColor);
+  rect(sidebarX + 30, 195, 120, 20, 5);
+  
+  // Activity summary
+  let activityCounts = {};
+  for (let crop of dayCrops) {
+    let actType = crop.activityType;
+    activityCounts[actType] = (activityCounts[actType] || 0) + 1;
+  }
+  
+  fill(60);
+  textSize(18);
+  text("📋 Activities:", sidebarX + 30, 230);
+  
+  let activityY = 255;
+  for (let actType in activityCounts) {
+    fill(activityColors[actType]);
+    rect(sidebarX + 30, activityY, 120, 30, 5);
+    
+    fill(255);
+    textSize(12);
+    textAlign(CENTER, CENTER);
+    text(`${getActivityEmoji(actType)} ${actType}: ${activityCounts[actType]}`, 
+         sidebarX + 90, activityY + 15);
+    
+    activityY += 40;
+  }
+  
+  // Crop details
+  let cropStartY = activityY + 20;
+  fill(60);
+  textSize(18);
+  text("🌱 Crops to Work With:", sidebarX + 30, cropStartY);
+  
+  let cropY = cropStartY + 30;
+  let maxCrops = Math.min(dayCrops.length, 6);
+  
+  for (let i = 0; i < maxCrops; i++) {
+    let crop = dayCrops[i];
+    let categoryColor = cropCategories[crop.category] ? cropCategories[crop.category].color : color(150, 150, 150);
+    
+    // Crop card
+    fill(248);
+    stroke(220);
+    strokeWeight(1);
+    rect(sidebarX + 30, cropY, 340, 70, 8);
+    
+    // Category color bar
+    noStroke();
+    fill(categoryColor);
+    rect(sidebarX + 30, cropY, 6, 70, 8, 0, 0, 8);
+    
+    // Crop name
+    fill(40);
+    textSize(16);
+    textAlign(LEFT, TOP);
+    text(crop.crop, sidebarX + 45, cropY + 12);
+    
+    // Category
+    fill(100);
+    textSize(12);
+    text(crop.category, sidebarX + 45, cropY + 35);
+    
+    // Activity
+    fill(80);
+    textSize(11);
+    let activityText = crop.activity;
+    if (activityText.length > 35) {
+      activityText = activityText.substring(0, 32) + "...";
+    }
+    text(activityText, sidebarX + 45, cropY + 50);
+    
+    // Activity emoji
+    let actColor = activityColors[crop.activityType];
+    fill(actColor);
+    rect(sidebarX + 340, cropY + 10, 25, 25, 12);
+    fill(255);
+    textSize(12);
+    textAlign(CENTER, CENTER);
+    text(getActivityEmoji(crop.activityType), sidebarX + 352.5, cropY + 22.5);
+    
+    cropY += 80;
+    
+    if (cropY > height - 50) break;
+  }
+  
+  if (dayCrops.length > maxCrops) {
+    fill(100);
+    textSize(12);
+    textAlign(CENTER, TOP);
+    text(`+ ${dayCrops.length - maxCrops} more crops`, sidebarX + sidebarWidth/2, cropY);
+  }
+}
+
+function drawBackButton() {
+  let btnX = 60;
+  let btnY = 20;
+  let btnW = 120;
+  let btnH = 35;
+  
+  let isHovered = mouseX >= btnX && mouseX <= btnX + btnW &&
+                  mouseY >= btnY && mouseY <= btnY + btnH;
+  
+  fill(isHovered ? color(100, 100, 200) : color(120, 120, 220));
+  stroke(255);
+  strokeWeight(2);
+  rect(btnX, btnY, btnW, btnH, 8);
+  
+  noStroke();
+  fill(255);
+  textSize(14);
+  textAlign(CENTER, CENTER);
+  text("← Back to Calendar", btnX + btnW/2, btnY + btnH/2);
+  
+  backButton = { x: btnX, y: btnY, w: btnW, h: btnH };
+}
+
+function getPhaseColor(gradientPos) {
+  let r, g, b;
+  
+  if (gradientPos <= 0.5) {
+    let t = gradientPos * 2;
+    r = 255;
+    g = 255 - (255 - 150) * t;
+    b = 255 - (255 - 200) * t;
+  } else {
+    let t = (gradientPos - 0.5) * 2;
+    r = 255 - (255 - 100) * t;
+    g = 150 - (150 - 120) * t;
+    b = 200 - (200 - 180) * t;
+  }
+  
+  return color(r, g, b);
+}
+
+function drawLegend() {
+  let legendWidth = 350;
+  let legendHeight = 25;
+  let legendX = (width - legendWidth) / 2;
+  let legendY = height - 200;
+  
+  noStroke();
+  fill(80);
+  textSize(14);
+  textAlign(CENTER, CENTER);
+  text("Lunar Phase Gradient", width/2, legendY - 30);
+  
+  for (let i = 0; i < legendWidth; i++) {
+    let cyclePos = i / legendWidth;
+    let phaseColor = getPhaseColor(cyclePos);
+    stroke(phaseColor);
+    line(legendX + i, legendY, legendX + i, legendY + legendHeight);
+  }
+  
+  noStroke();
+  stroke(200);
+  noFill();
+  rect(legendX - 2, legendY - 2, legendWidth + 4, legendHeight + 4, 4);
+  
+  fill(80);
+  textSize(11);
+  
+  let phaseCount = lunarPhases.length;
+  for (let i = 0; i < phaseCount; i++) {
+    let cyclePos;
+    switch(i) {
+      case 0: cyclePos = 0; break;
+      case 1: cyclePos = 0.25; break;
+      case 2: cyclePos = 0.5; break;
+      case 3: cyclePos = 0.75; break;
+      case 4: cyclePos = 0.95; break;
+    }
+    
+    let labelX = legendX + cyclePos * legendWidth;
+    
+    stroke(100);
+    strokeWeight(1);
+    line(labelX, legendY + legendHeight, labelX, legendY + legendHeight + 8);
+    noStroke();
+    
+    let phaseColor = getPhaseColor(cyclePos);
+    let brightness = (red(phaseColor) + green(phaseColor) + blue(phaseColor)) / 3;
+    
+    if (brightness > 150) {
+      fill(0, 0, 0, 200);
+    } else {
+      fill(255, 255, 255, 220);
+    }
+    
+    textAlign(CENTER, TOP);
+    text(lunarPhases[i], labelX, legendY + legendHeight + 10);
+    
+    fill(100);
+    ellipse(labelX, legendY + legendHeight + 4, 5, 5);
+  }
+  
+  fill(120);
+  textSize(11);
+  textAlign(CENTER, TOP);
+  text("White→Pink (New to Full) | Pink→Navy (Full to Waning)", 
+       width/2, legendY + legendHeight + 35);
+}
+
+function drawTitle() {
+  noStroke();
+  fill(40);
+  textSize(28);
+  textAlign(CENTER, CENTER);
+  text(`🌱 Lunar Gardening Calendar ${yearStart}`, width/2, 50);
+  
+  textSize(13);
+  fill(100);
+  text("Click Any Month for Full Planting Guide → Click Days for Crop Details", width/2, 85);
+}
+
+function mousePressed() {
+  console.log("Mouse pressed at:", mouseX, mouseY, "Current view:", currentView);
+  
+  if (currentView === 'month-detail') {
+    // Check sidebar close button
+    if (sidebarVisible) {
+      let sidebarWidth = 400;
+      let sidebarX = width - sidebarWidth;
+      let closeBtnX = sidebarX + sidebarWidth - 40;
+      let closeBtnY = 30;
+      
+      if (dist(mouseX, mouseY, closeBtnX, closeBtnY) < 15) {
+        console.log("Closing sidebar");
+        sidebarVisible = false;
+        selectedDay = null;
+        return;
+      }
+    }
+    
+    // Check back button
+    if (backButton && mouseX >= backButton.x && mouseX <= backButton.x + backButton.w &&
+        mouseY >= backButton.y && mouseY <= backButton.y + backButton.h) {
+      console.log("Going back to calendar");
+      currentView = 'calendar';
+      selectedMonthIndex = null;
+      selectedDay = null;
+      sidebarVisible = false;
+      detailScrollY = 0;
+      targetScrollY = 0;
+      return;
+    }
+    
+    // Check day card clicks
+    let monthInfo = allMonths[selectedMonthIndex];
+    let daysInMonth = monthInfo.daysInMonth;
+    let startY = 160;
+    let cellW = Math.floor((width - (sidebarVisible ? 420 : 120)) / 7);
+    let cellH = 140;
+    let startX = 60;
+    
+    let firstDate = lunarData[selectedMonthIndex][0].date;
+    let firstDay = firstDate.getDay();
+    let startCol = (firstDay + 6) % 7;
+    
+    for (let day = 1; day <= daysInMonth; day++) {
+      let gridPos = day - 1 + startCol;
+      let col = gridPos % 7;
+      let row = Math.floor(gridPos / 7);
+      
+      let cellX = startX + col * cellW;
+      let cellY = startY + row * (cellH + 10) - detailScrollY;
+      
+      if (mouseX >= cellX && mouseX <= cellX + cellW - 5 &&
+          mouseY >= cellY && mouseY <= cellY + cellH) {
+        
+        // Check if there are crops for this day
+        let monthCrops = cropsByMonthAndDay[monthInfo.monthIndex] || {};
+        let dayCrops = monthCrops[day] || [];
+        
+        console.log(`Clicked day ${day}, has ${dayCrops.length} crops`);
+        
+        if (dayCrops.length > 0) {
+          selectedDay = day;
+          sidebarVisible = true;
+          console.log("Opening sidebar for day:", day);
+        } else {
+          console.log("No crops for this day, not opening sidebar");
+        }
+        return;
+      }
+    }
+  }
+  
+  if (currentView === 'calendar') {
+    // Check month clicks
+    let monthsPerRow = 6;
+    let totalMonths = allMonths.length;
+    let rows = Math.ceil(totalMonths / monthsPerRow);
+    let calendarWidth = monthsPerRow * (monthWidth + monthSpacing + 10);
+    let calendarHeight = rows * (monthHeight + monthSpacing + 25);
+    
+    let startX = (width - calendarWidth) / 2;
+    let startY = (height - calendarHeight) / 2 - 50;
+    
+    for (let m = 0; m < totalMonths; m++) {
+      let row = Math.floor(m / monthsPerRow);
+      let col = m % monthsPerRow;
+      
+      let monthX = startX + col * (monthWidth + monthSpacing + 10);
+      let monthY = startY + row * (monthHeight + monthSpacing + 25);
+      
+      if (mouseX >= monthX - monthSpacing && mouseX <= monthX + monthWidth + monthSpacing &&
+          mouseY >= monthY - monthSpacing && mouseY <= monthY + monthHeight + monthSpacing) {
+        console.log("Clicked month:", m);
+        selectedMonthIndex = m;
+        selectedDay = null;
+        sidebarVisible = false;
+        currentView = 'month-detail';
+        detailScrollY = 0;
+        targetScrollY = 0;
+        return;
+      }
+    }
+  }
+}
+
+function mouseWheel(event) {
+  if (currentView === 'month-detail') {
+    targetScrollY += event.delta;
+    targetScrollY = max(0, targetScrollY);
+    return false;
+  }
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+}

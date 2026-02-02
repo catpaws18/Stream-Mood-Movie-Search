@@ -1,0 +1,56 @@
+<!DOCTYPE html> 
+<html lang="en"> 
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mood-Based TV Recommendations</title> 
+  <link rel="stylesheet" href="./styles/style.css" /> 
+</head>
+<body>
+  <div class="app-container">
+    
+    <div class="main-content">
+      <div class="container">
+         <h1 id="appTitle">StreamMood</h1> 
+        
+        <div class="nav-bar">
+            <div class="search-box">  
+                <input type="text" id="searchBox" placeholder="SEARCH TV SHOWS..." />
+                <button id="searchBtn">SEARCH</button>
+            </div>
+
+            <button id="favoritesBtn">MY FAVORITES</button>      
+            <button id="sidebarToggleBtn">☰ MOODS</button> 
+        </div>
+
+        <h2 id="trendingTitle">TRENDING</h2> 
+
+        <div id="results"></div></div>
+    </div>
+
+  </div>
+
+  <div class="sidebar" id="moodSidebar"> 
+      <div class="sidebar-content">
+        <h2>MOOD FACTORS</h2>
+        <div id="timeWeatherInfo">
+          <p>⏰ TIME: <span id="currentTime">N/A</span></p>
+          <p>🌿 ENVIRONMENT: <span id="currentWeather">CALCULATING...</span></p>
+        </div>
+
+        <hr>
+
+        <h3>CHOOSE YOUR MOOD</h3>
+        <div id="moodSelector"></div>
+      </div>
+  </div>
+
+  <div id="favoritesPage" class="hidden-page">
+    <h2>YOUR FAVORITE TV SHOWS</h2> 
+    <button id="backToHomeBtn">← BACK TO RECOMMENDATIONS</button>
+    <div id="favoriteMoviesGrid"></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
